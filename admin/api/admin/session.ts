@@ -5,7 +5,7 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 type Role = "OWNER" | "ADMIN" | "PARENT" | "READ_ONLY";
 
 function emailSet(value?: string): Set<string> {
-  return new Set((value || "").split(/[;,\\s]+/).map((entry) => entry.trim().toLowerCase()).filter(Boolean));
+  return new Set((value || "").split(/[;,\s]+/).map((entry) => entry.trim().toLowerCase()).filter(Boolean));
 }
 
 function getRole(email: string, claims: Record<string, unknown>): Role | null {
@@ -34,8 +34,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: "METHOD_NOT_ALLOWED", message: "Use GET for session verification." });
   }
 
-  const header = req.headers.authorization || "";
-  const match = header.match(/^Bearer\\s+(.+)$/i);
+  const headerValue = req.headers.authorization;\n  const header = Array.isArray(headerValue) ? (headerValue[0] || "") : (headerValue || "");
+  const match = header.match(/^Bearer\s+(.+)$/i);
   if (!match) return res.status(401).json({ error: "MISSING_BEARER_TOKEN", message: "A Firebase ID token is required." });
 
   const projectId = process.env.FIREBASE_PROJECT_ID;

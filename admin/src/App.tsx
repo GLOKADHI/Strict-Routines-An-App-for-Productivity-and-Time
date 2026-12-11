@@ -7,7 +7,7 @@ import {
   Search, Settings, Shield, ShieldCheck, Sparkles, X, Youtube, type LucideIcon
 } from "lucide-react";
 import { api, apiConfigured, verifyAdminSession, type AdminSession } from "./api";
-import { auth, firebaseConfigured, authPersistenceReady, completeGoogleRedirect, friendlyFirebaseError, sendAdminPasswordReset, signInWithEmail, signInWithGoogle } from "./firebase";
+import { auth, firebaseConfigured, authPersistenceReady, completeGoogleRedirect, friendlyFirebaseError, sendAdminPasswordReset, sendVerificationEmail, refreshVerifiedUser, signInWithEmail, signInWithGoogle } from "./firebase";
 import ParentAccessCenter from "./ParentAccessCenter";
 
 type Section = {
@@ -61,6 +61,29 @@ function AuthScreen({error,busy,success,onEmail,onGoogle,onReset}:{error:string;
 
 function EmptyState({icon:Icon,title,text,endpoint}:{icon:LucideIcon;title:string;text:string;endpoint:string}) {
   return <div className="empty-state"><span><Icon/></span><h3>{title}</h3><p>{text}</p><code>{endpoint}</code></div>;
+}
+function VerifyEmailScreen({user,onResend,onCheck,onLogout}:{user:User;onResend:()=>Promise<void>;onCheck:()=>Promise<void>;onLogout:()=>void}) {
+  const [busy,setBusy]=useState(false);
+  const [notice,setNotice]=useState("");
+  const [error,setError]=useState("");
+  const run=async(action:()=>Promise<void>,success:string)=>{
+    setBusy(true);setError("");setNotice("");
+    try{await action();setNotice(success);}
+    catch(e){setError(friendlyFirebaseError(e));}
+    finally{setBusy(false);}
+  };
+  return <div className="gate"><div className="gate-box">
+    <span className="brand-icon"><ShieldCheck/></span>
+    <p className="kicker">EMAIL VERIFICATION REQUIRED</p>
+    <h1>Verify your email before parent access</h1>
+    <p>We signed you in as <b>{user.email}</b>. StrictRecords requires a verified email before you can request parent access, approve a request or view a linked account.</p>
+    <div className="alert warning"><Cloud/> Open the verification link sent by Firebase, then return here and select “I have verified”.</div>
+    {notice&&<div className="alert success">{notice}</div>}
+    {error&&<div className="alert danger">{error}</div>}
+    <button className="primary" disabled={busy} onClick={()=>void run(onResend,"Verification email sent. Check your inbox and spam folder.")}>{busy?"Please wait…":"Resend verification email"}</button>
+    <button className="secondary" disabled={busy} onClick={()=>void run(onCheck,"Email verified. Loading your account permissions…")}>I have verified — check again</button>
+    <button className="text-button" disabled={busy} onClick={onLogout}>Sign out</button>
+  </div></div>;
 }
 
 export default function App() {
@@ -151,6 +174,7 @@ export default function App() {
 
   if(!authReady)return <div className="boot"><span className="spinner"/>Preparing secure workspace…</div>;
   if(!user)return <AuthScreen error={error} busy={busy} success={success} onEmail={emailLogin} onGoogle={googleLogin} onReset={resetPassword}/>;
+  if(!user.emailVerified)return <VerifyEmailScreen user={user} onResend={()=>sendVerificationEmail(user)} onCheck={async()=>{const verified=await refreshVerifiedUser(user);if(!verified)throw new Error("Firebase still reports this email as unverified. Open the latest verification email and try again.");const next=await verifyAdminSession(await user.getIdToken(true));setRole(next);}} onLogout={logout}/>;
   if(!role)return <div className="gate"><div className="gate-box"><span className="brand-icon"><ShieldCheck/></span><p className="kicker">IDENTITY VERIFIED · SERVER SETUP REQUIRED</p><h1>Parent access is not configured yet</h1><p>Signed in as <b>{user.email}</b>. Your email is verified, but the secure Firebase Admin service must be configured before requests can be created or approved.</p><div className="alert warning"><Cloud/> {error||"Add FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY to Vercel, then redeploy."}</div><p className="muted">After the server is configured, ordinary verified accounts can request or approve parent access here. No admin role is granted by signing in alone.</p><button className="secondary" onClick={logout}><LogOut/> Sign out</button></div></div>;
   if(role.role==="USER"||role.role==="PARENT"){
     const refreshSession=async()=>{const token=await user.getIdToken(true);setRole(await verifyAdminSession(token));};

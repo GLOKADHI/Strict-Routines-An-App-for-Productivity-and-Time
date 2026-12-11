@@ -191,7 +191,7 @@ export default function App() {
   return <div className={light?"app light":"app"}>
     <aside className={drawer?"sidebar open":"sidebar"}>
       <div className="sidebar-brand"><span className="brand-icon"><ShieldCheck/></span><div><b>StrictRecords</b><small>Control centre</small></div><button className="icon-btn close-drawer" onClick={()=>setDrawer(false)}><X/></button></div>
-      <div className="profile-chip"><div className="avatar">{(user.displayName||user.email||"A").slice(0,1).toUpperCase()}</div><div className="profile-text"><b>{user.displayName||user.email}</b><small>{role.role} · Authorized</small></div><span className="online-dot"/></div>
+      <div className="profile-chip"><div className="avatar">{(user.displayName||user.email||"A").slice(0,1).toUpperCase()}</div><div className="profile-text"><b>{user.displayName||user.email}</b><small>{role.accountType || role.role} · {role.role} · Authorized</small></div><span className="online-dot"/></div>
       <nav>{groups.map(group=><div className="nav-group" key={group}><p>{group}</p>{sections.filter(s=>s.group===group).map(s=>{const Icon=s.icon;return <button key={s.id} className={section===s.id?"nav-link selected":"nav-link"} onClick={()=>{setSection(s.id);setDrawer(false);}}><Icon/><span>{s.label}</span>{section===s.id&&<i/>}</button>;})}</div>)}</nav>
       <div className="sidebar-foot"><div><ShieldCheck/><span>Server-authorized controls<small>Every change is audited</small></span></div><button className="nav-link" onClick={logout}><LogOut/><span>Sign out</span></button></div>
     </aside>

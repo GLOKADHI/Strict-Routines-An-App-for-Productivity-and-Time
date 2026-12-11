@@ -106,7 +106,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       strictrecordsRole: "OWNER",
     });
 
-    await db.collection("strictrecordsParentAccessAudit").add({
+    await db.collection("strictrecordsAppAdminAudit").add({
       action: registration.alreadyRegistered
         ? "APP_OWNER_REGISTRATION_CONFIRMED"
         : "APP_OWNER_REGISTERED_FROM_APK",

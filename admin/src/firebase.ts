@@ -5,6 +5,9 @@ import {
   GoogleAuthProvider,
   getRedirectResult,
   sendPasswordResetEmail,
+  sendEmailVerification,
+  reload,
+  type User,
   setPersistence,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -73,6 +76,16 @@ export async function signInWithEmail(email: string, password: string): Promise<
   if (!auth) throw new Error("Firebase is not configured for this deployment.");
   await authPersistenceReady;
   await signInWithEmailAndPassword(auth, email.trim(), password);
+}
+
+export async function sendVerificationEmail(user: User): Promise<void> {
+  await sendEmailVerification(user);
+}
+
+export async function refreshVerifiedUser(user: User): Promise<boolean> {
+  await reload(user);
+  await user.getIdToken(true);
+  return user.emailVerified;
 }
 
 export async function sendAdminPasswordReset(email: string): Promise<void> {

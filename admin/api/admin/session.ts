@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import type { QueryDocumentSnapshot } from "firebase-admin/firestore";
-import { getAdminServices, handleAuthError, requireVerifiedUser } from "../_lib/firebase";
+import { getAdminServices, handleAuthError, requireVerifiedUser } from "../../server/firebaseAdmin";
 
 type Role = "OWNER" | "ADMIN" | "PARENT" | "READ_ONLY" | "USER";
 

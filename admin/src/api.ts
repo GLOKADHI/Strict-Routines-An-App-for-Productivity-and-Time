@@ -13,12 +13,12 @@ export class ApiError extends Error {
 
 export async function api<T>(path: string, token: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
-  headers.set("Authorization", \`Bearer \${token}\`);
+  headers.set("Authorization", "Bearer " + token);
   if (init.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
 
-  const response = await fetch(\`\${base}\${path}\`, {
+  const response = await fetch(base + path, {
     ...init,
     headers,
     credentials: "omit",
@@ -27,7 +27,7 @@ export async function api<T>(path: string, token: string, init: RequestInit = {}
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
     throw new ApiError(
-      payload?.message || payload?.error || \`Request failed (\${response.status})\`,
+      payload?.message || payload?.error || ("Request failed (" + response.status + ")"),
       response.status,
     );
   }

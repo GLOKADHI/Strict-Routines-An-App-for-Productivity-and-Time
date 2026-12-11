@@ -19,7 +19,7 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Set the Firebase web-app values and API base URL in Vercel Environment Variables. Configure the deployed domain in Firebase Authentication → Authorized domains. Enable Google and Email/Password sign-in providers in Firebase Authentication.
+The Firebase Web App config is loaded from `src/firebase_client_config.json`; optional `VITE_FIREBASE_*` variables can override those values in Vercel or `.env.local`. Configure the deployed domain in Firebase Authentication → Authorized domains. Enable Google and Email/Password sign-in providers. The config contains public client identifiers only; it does not grant admin access. The HTTPS API base URL must still be configured for the portal to unlock management features.
 
 Firebase web configuration is browser-visible client configuration. It is not an authorization secret. Never place Firebase Admin service-account credentials, private API keys, PINs, device tokens or signing keys in this frontend.
 

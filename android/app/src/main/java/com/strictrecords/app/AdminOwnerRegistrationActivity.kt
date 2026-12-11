@@ -256,6 +256,9 @@ class AdminOwnerRegistrationActivity : Activity() {
                     false
                 )
                 setAuthButtonsEnabled(auth != null)
+                if (auth?.currentUser?.isEmailVerified == true) {
+                    attemptOwnerClaim()
+                }
             } else {
                 setStatus(status.message, true)
                 setAuthButtonsEnabled(false)

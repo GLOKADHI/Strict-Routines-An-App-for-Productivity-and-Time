@@ -718,7 +718,7 @@ class MainActivity : Activity() {
             if (activeTab == "ADMIN") activeTab = "HOME"
             refreshUi()
         }
-        if (db.isWakeUpVerificationCompleted(db.nowDate()))
+        if (db.isWakeUpVerificationCompleted(db.nowDate())) {
             activeWakeUpPrerequisiteDialog?.dismiss()
             activeWakeUpPrerequisiteDialog = null
         }

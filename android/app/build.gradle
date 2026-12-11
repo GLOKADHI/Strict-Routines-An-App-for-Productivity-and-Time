@@ -3,7 +3,14 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
-buildDir = file(project.findProperty("STRICTRECORDS_ANDROID_BUILD_DIR") ?: "C:/Users/lokad/.strictrecords_build/app")
+def strictRecordsBuildDir = project.findProperty("STRICTRECORDS_ANDROID_BUILD_DIR") ?: System.getenv("STRICTRECORDS_ANDROID_BUILD_DIR")
+if (strictRecordsBuildDir != null && !strictRecordsBuildDir.toString().isBlank()) {
+    buildDir = file(strictRecordsBuildDir.toString())
+} else if (org.gradle.internal.os.OperatingSystem.current().isWindows()) {
+    buildDir = file("C:/Users/lokad/.strictrecords_build/app")
+} else {
+    buildDir = file("${rootDir}/build")
+}
 
 def releaseStoreFile = project.findProperty("STRICTRECORDS_RELEASE_STORE_FILE") ?: System.getenv("STRICTRECORDS_RELEASE_STORE_FILE")
 def releaseStorePassword = project.findProperty("STRICTRECORDS_RELEASE_STORE_PASSWORD") ?: System.getenv("STRICTRECORDS_RELEASE_STORE_PASSWORD")

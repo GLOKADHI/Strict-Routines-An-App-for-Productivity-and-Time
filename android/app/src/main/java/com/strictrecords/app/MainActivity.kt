@@ -579,6 +579,7 @@ class MainActivity : Activity() {
         // First-install owner setup is checked by the authoritative Vercel API.
         // Once claimed, the APK hides its local admin console permanently.
         appOwnerRegistered = AdminOwnerBootstrapManager.isOwnerRegisteredLocally(this)
+        refreshUi()
         checkAdminOwnerRegistration(showPrompt = true)
 
         // In-App APK Updater Registration (Requirements 1, 4, 6)
@@ -8643,7 +8644,7 @@ private fun renderHomeTab(st: org.json.JSONObject, score: Int) {
             Triple("🛡 Permissions & Access Center", "${DisciplinePermissionManager.getGrantedCount(this)}/${DisciplinePermissionManager.getTotalCount()} Verified") {
                 DisciplinePermissionManager.showPermissionSetupSheet(this) { refreshUi() }
             },
-            Triple("🌐 Admin Web Portal", if (appOwnerRegistered) "Owner registered • Manage StrictRecords online" else "One-time verified owner registration") {
+            Triple(if (appOwnerRegistered) "🌐 Admin Web Portal" else "🛡 Register App Owner", if (appOwnerRegistered) "Owner registered • Manage StrictRecords online" else "One-time verified owner registration") {
                 if (appOwnerRegistered) openStrictRecordsAdminPortal()
                 else startActivityForResult(Intent(this, AdminOwnerRegistrationActivity::class.java), requestAdminOwnerSetup)
             },

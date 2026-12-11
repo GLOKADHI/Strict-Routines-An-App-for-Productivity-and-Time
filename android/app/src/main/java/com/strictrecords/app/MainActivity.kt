@@ -8643,11 +8643,9 @@ private fun renderHomeTab(st: org.json.JSONObject, score: Int) {
             Triple("🛡 Permissions & Access Center", "${DisciplinePermissionManager.getGrantedCount(this)}/${DisciplinePermissionManager.getTotalCount()} Verified") {
                 DisciplinePermissionManager.showPermissionSetupSheet(this) { refreshUi() }
             },
-            Triple("🔑 Admin Console & Permissions", if (db.isDefaultAdminPin()) "Initial key (1234) active • PIN required" else "Protected admin controls • PIN required") {
-                promptAdminPinDialog()
-            },
-            Triple("⚙️ Change Admin Access Key", if (db.isDefaultAdminPin()) "Initial setup key (1234) • Change key" else "Custom security PIN configured") {
-                promptChangeAdminPinDialog()
+            Triple("🌐 Admin Web Portal", if (appOwnerRegistered) "Owner registered • Manage StrictRecords online" else "One-time verified owner registration") {
+                if (appOwnerRegistered) openStrictRecordsAdminPortal()
+                else startActivityForResult(Intent(this, AdminOwnerRegistrationActivity::class.java), requestAdminOwnerSetup)
             },
             Triple("📱 Device Center & PC Pairing", if (db.isDeviceRegistered()) "● Registered" else "○ Not Paired") {
                 showDeviceCenterDialog()
@@ -9328,9 +9326,11 @@ private fun renderHomeTab(st: org.json.JSONObject, score: Int) {
             "PRIVILEGES" -> { activeTab = "REWARDS"; refreshUi() }
             "SETTINGS", "PROFILE" -> { activeTab = "PROFILE"; refreshUi() }
             "BUG", "REPORT", "REPORT_BUG" -> showReportBugDialog()
-            // Opening admin navigation still uses the existing access flow. The
-            // assistant's administrator authorization is enforced independently on the PC.
-            "ADMIN" -> promptAdminPinDialog()
+            // APK administration is intentionally moved to the authenticated web portal.
+            "ADMIN" -> {
+                if (appOwnerRegistered) openStrictRecordsAdminPortal()
+                else startActivityForResult(Intent(this, AdminOwnerRegistrationActivity::class.java), requestAdminOwnerSetup)
+            }
         }
     }
 

@@ -163,7 +163,7 @@ class MainActivity : Activity() {
     private var schedulePendingDraftInitialized: Boolean = false
     private var activeTab = "HOME"
     private var isAdminMode = false
-    private var appOwnerRegistered: Boolean = AdminOwnerBootstrapManager.isOwnerRegisteredLocally(this)
+    private var appOwnerRegistered: Boolean = false
     private var appOwnerRegistrationStatusMessage: String = "Checking secure app-owner registration status…"
     private val requestAdminOwnerSetup = 9416
     private var adminSubTab = "OVERVIEW"

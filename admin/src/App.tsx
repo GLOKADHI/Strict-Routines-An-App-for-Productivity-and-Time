@@ -78,7 +78,8 @@ export default function App() {
   const [light,setLight]=useState(false);
 
   useEffect(()=>{
-    if(!auth){setAuthReady(true);return;}
+    const firebaseAuth=auth;
+    if(!firebaseAuth){setAuthReady(true);return;}
     let active=true;
     let unsubscribe:(()=>void)|null=null;
     const start=async()=>{
@@ -89,7 +90,7 @@ export default function App() {
         if(active)setError(friendlyFirebaseError(e));
       }
       if(!active)return;
-      unsubscribe=onAuthStateChanged(auth,async current=>{
+      unsubscribe=onAuthStateChanged(firebaseAuth,async current=>{
         if(!active)return;
         setAuthReady(false);
         setUser(current);

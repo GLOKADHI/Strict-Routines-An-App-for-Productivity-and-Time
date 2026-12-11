@@ -51,6 +51,7 @@ class AdminOwnerRegistrationActivity : Activity() {
     private lateinit var portalButton: Button
     private var registrationOpen = false
     private var ownerClaimed = false
+    private var claimInProgress = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -400,6 +401,7 @@ class AdminOwnerRegistrationActivity : Activity() {
 
     private fun attemptOwnerClaim() {
         val user = auth?.currentUser ?: return
+        if (claimInProgress) return
         if (!user.isEmailVerified) {
             showVerificationActions()
             setStatus("Verify the Firebase email before confirming app ownership.", true)
@@ -411,6 +413,7 @@ class AdminOwnerRegistrationActivity : Activity() {
             return
         }
 
+        claimInProgress = true
         setBusy(true, "Confirming verified owner identity with StrictRecords…")
         user.getIdToken(true)
             .addOnSuccessListener { tokenResult ->
@@ -422,6 +425,7 @@ class AdminOwnerRegistrationActivity : Activity() {
                 }
                 AdminOwnerBootstrapManager.claimOwner(this, token) { result ->
                     setBusy(false)
+                    claimInProgress = false
                     if (result.success) {
                         ownerClaimed = true
                         AdminOwnerBootstrapManager.markOwnerRegistered(this, result.ownerEmail.ifBlank { user.email.orEmpty() }, result.portalUrl)
@@ -434,6 +438,7 @@ class AdminOwnerRegistrationActivity : Activity() {
             }
             .addOnFailureListener { error ->
                 setBusy(false)
+                claimInProgress = false
                 setStatus(firebaseError(error), true)
             }
     }

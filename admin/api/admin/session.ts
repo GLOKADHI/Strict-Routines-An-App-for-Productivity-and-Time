@@ -1,43 +1,44 @@
-import { cert, getApp, getApps, initializeApp } from "firebase-admin/app";
-import { getAuth } from "firebase-admin/auth";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { getAdminServices, handleAuthError, requireVerifiedUser } from "../_lib/firebase";
 
-type Role = "OWNER" | "ADMIN" | "PARENT" | "READ_ONLY";
+type Role = "OWNER" | "ADMIN" | "PARENT" | "READ_ONLY" | "USER";
 
 function emailSet(value?: string): Set<string> {
-  return new Set(
-    (value || "")
-      .split(/[;,\s]+/)
-      .map((entry) => entry.trim().toLowerCase())
-      .filter(Boolean),
-  );
+  return new Set((value || "").split(/[;,\s]+/).map((entry) => entry.trim().toLowerCase()).filter(Boolean));
 }
 
-function getRole(email: string, claims: Record<string, unknown>): Role | null {
+function privilegedRole(email: string, claims: Record<string, unknown>): Role | null {
   const claim = String(claims.strictrecordsRole || "").toUpperCase();
-  if (["OWNER", "ADMIN", "PARENT", "READ_ONLY"].includes(claim)) {
-    return claim as Role;
-  }
-
+  // PARENT is deliberately not accepted as a global custom claim: parent access
+  // must be backed by a child-accepted parent-child link.
+  if (claim === "OWNER" || claim === "ADMIN" || claim === "READ_ONLY") return claim;
   if (emailSet(process.env.OWNER_EMAILS).has(email)) return "OWNER";
   if (emailSet(process.env.ADMIN_EMAILS).has(email)) return "ADMIN";
-  if (emailSet(process.env.PARENT_EMAILS).has(email)) return "PARENT";
   if (emailSet(process.env.READ_ONLY_EMAILS).has(email)) return "READ_ONLY";
   return null;
 }
 
-function permissionsFor(role: Role): string[] {
+function permissionsFor(role: Role, links: FirebaseFirestore.QueryDocumentSnapshot[]): string[] {
   if (role === "OWNER" || role === "ADMIN") return ["*"];
-  if (role === "PARENT") {
-    return [
-      "overview:read", "proofs:read", "attendance:read", "health:read",
-      "bookings:read", "statistics:read", "devices:read", "audit:read",
-    ];
+  if (role === "READ_ONLY") {
+    return ["overview:read", "proofs:read", "attendance:read", "health:read", "bookings:read", "statistics:read", "devices:read"];
   }
-  return [
-    "overview:read", "proofs:read", "attendance:read", "health:read",
-    "bookings:read", "statistics:read", "devices:read",
-  ];
+  if (role === "PARENT") {
+    const scopes = new Set<string>();
+    links.forEach((doc) => {
+      const values = doc.get("approvedScopes");
+      if (Array.isArray(values)) values.forEach((value) => scopes.add(String(value)));
+    });
+    return [...scopes].map((scope) => "child-data:" + scope);
+  }
+  return ["parent-access:request", "parent-access:respond", "parent-access:revoke"];
+}
+
+function dateIso(value: unknown): string | null {
+  if (value && typeof value === "object" && "toDate" in value) {
+    return (value as { toDate: () => Date }).toDate().toISOString();
+  }
+  return null;
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -46,74 +47,40 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   if (req.method !== "GET") {
     res.setHeader("Allow", "GET");
-    return res.status(405).json({
-      error: "METHOD_NOT_ALLOWED",
-      message: "Use GET for session verification.",
-    });
-  }
-
-  const rawAuthorization = req.headers.authorization;
-  const authorization = Array.isArray(rawAuthorization)
-    ? (rawAuthorization[0] || "")
-    : (rawAuthorization || "");
-  const match = authorization.match(/^Bearer\s+(.+)$/i);
-  if (!match) {
-    return res.status(401).json({
-      error: "MISSING_BEARER_TOKEN",
-      message: "A Firebase ID token is required.",
-    });
-  }
-
-  const projectId = process.env.FIREBASE_PROJECT_ID;
-  const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
-  const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, "\n");
-
-  if (!projectId || !clientEmail || !privateKey) {
-    return res.status(503).json({
-      error: "FIREBASE_ADMIN_NOT_CONFIGURED",
-      message: "The server-side Firebase Admin credentials are not configured in Vercel.",
-    });
+    return res.status(405).json({ error: "METHOD_NOT_ALLOWED", message: "Use GET for session verification." });
   }
 
   try {
-    const app = getApps().length
-      ? getApp()
-      : initializeApp({
-          credential: cert({ projectId, clientEmail, privateKey }),
-          projectId,
-        });
-
-    const decoded = await getAuth(app).verifyIdToken(match[1], true);
+    const decoded = await requireVerifiedUser(req);
     const email = String(decoded.email || "").trim().toLowerCase();
+    const { db } = getAdminServices();
 
-    if (!email || decoded.email_verified !== true) {
-      return res.status(403).json({
-        error: "EMAIL_NOT_VERIFIED",
-        message: "Verify this Google or email account before requesting administrator access.",
-      });
-    }
+    const elevated = privilegedRole(email, decoded as Record<string, unknown>);
+    const parentLinksSnap = await db.collection("strictrecordsParentChildLinks")
+      .where("parentUid", "==", decoded.uid)
+      .get();
+    const activeLinks = parentLinksSnap.docs.filter((doc) => doc.get("status") === "ACTIVE");
 
-    const role = getRole(email, decoded as Record<string, unknown>);
-    if (!role) {
-      return res.status(403).json({
-        error: "ROLE_NOT_AUTHORIZED",
-        message: "This Firebase account is authenticated but is not on the StrictRecords administrator/parent allowlist.",
-      });
-    }
+    const role: Role = elevated || (activeLinks.length > 0 ? "PARENT" : "USER");
+    const linkedChildren = activeLinks.map((doc) => ({
+      linkId: doc.id,
+      childUid: doc.get("childUid"),
+      childEmail: doc.get("childEmail"),
+      childName: doc.get("childName") || "",
+      scopes: Array.isArray(doc.get("approvedScopes")) ? doc.get("approvedScopes") : [],
+      linkedAt: dateIso(doc.get("acceptedAt")),
+    }));
 
     return res.status(200).json({
       uid: decoded.uid,
       email,
       displayName: typeof decoded.name === "string" ? decoded.name : undefined,
       role,
-      permissions: permissionsFor(role),
+      permissions: permissionsFor(role, activeLinks),
+      linkedChildren,
+      emailVerified: true,
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Firebase token verification failed.";
-    console.error("StrictRecords admin session verification failed:", message);
-    return res.status(401).json({
-      error: "INVALID_FIREBASE_TOKEN",
-      message: "Firebase could not verify this sign-in token. Sign in again.",
-    });
+    return handleAuthError(error, res);
   }
 }

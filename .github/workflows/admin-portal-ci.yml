@@ -1,0 +1,31 @@
+name: Admin Portal CI
+
+on:
+  push:
+    branches:
+      - main
+      - firebase-login-hardening
+  pull_request:
+    paths:
+      - "admin/**"
+      - ".github/workflows/admin-portal-ci.yml"
+
+jobs:
+  build-admin:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: admin/package-lock.json
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build frontend
+        run: npm run build

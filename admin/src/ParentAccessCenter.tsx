@@ -67,7 +67,7 @@ export default function ParentAccessCenter({
   onLogout:()=>void;
 }) {
   const [data,setData]=useState<AccessData>({incoming:[],outgoing:[],activeLinks:[],scopes:[]});
-  const [childEmail,setChildEmail]=useState("");
+  const [childEmail,setChildEmail]=useState(import.meta.env.VITE_DEFAULT_STUDENT_EMAIL || "");
   const [loading,setLoading]=useState(false);
   const [working,setWorking]=useState(false);
   const [error,setError]=useState("");
@@ -115,7 +115,7 @@ export default function ParentAccessCenter({
     finally{setWorking(false);}
   };
 
-  const isParent = session.role==="PARENT";
+  const isParent = session.role==="PARENT" || session.role==="OWNER" || session.role==="ADMIN";
   const visibleScopes = data.scopes.length ? data.scopes : Object.keys(scopeLabels);
   return <main className="parent-access-page">
     <header className="pa-header">
@@ -131,10 +131,10 @@ export default function ParentAccessCenter({
     {notice&&<div className="pa-alert success"><CheckCircle2/>{notice}</div>}
     {error&&<div className="pa-alert error"><XCircle/>{error}</div>}
 
-    {!isParent&&<section className="pa-card">
-      <div className="pa-card-head"><div><p className="kicker">PARENT REQUEST</p><h2>Request access to a child account</h2><p>Enter the child's email address. They must sign in to StrictRecords with that same verified email and approve the request.</p></div><Mail/></div>
+    {isParent&&<section className="pa-card">
+      <div className="pa-card-head"><div><p className="kicker">PARENT REQUEST</p><h2>Request access to the student account</h2><p>The student email is prefilled. The student must sign in to StrictRecords with that exact verified email and explicitly approve the requested access.</p></div><Mail/></div>
       <form className="pa-form" onSubmit={sendRequest}>
-        <label>Child's verified account email<input type="email" value={childEmail} onChange={e=>setChildEmail(e.target.value)} placeholder="child@example.com" required/></label>
+        <label>Student's verified account email<input type="email" value={childEmail} onChange={e=>setChildEmail(e.target.value)} placeholder="student@example.com" required/></label>
         <div className="pa-consent-summary"><b>Requested data access</b><p>All child-owned data categories and selected child-specific management controls are requested. The child sees this list and must explicitly approve it. This does not include passwords, authentication tokens, global marketplace configuration or global owner credentials.</p><div className="pa-scope-grid">{visibleScopes.map(s=><span key={s}>{scopeLabels[s]||s}</span>)}</div></div>
         <button className="pa-primary" disabled={working||!childEmail.trim()}>{working?"Sending request…":"Send parent access request"}</button>
       </form>

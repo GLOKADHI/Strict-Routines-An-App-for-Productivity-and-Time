@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { onAuthStateChanged, signInWithEmailAndPassword, signInWithPopup, signOut, type User } from "firebase/auth";
+import { getRedirectResult, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, signInWithRedirect, signOut, type User } from "firebase/auth";
 import {
   Bell, CalendarDays, CheckCircle2, ChevronDown, ChevronRight, CircleHelp,
   ClipboardCheck, Cloud, Coins, Database, FileCheck2, FileClock, Gauge, HeartPulse,
@@ -30,7 +30,27 @@ const sections: Section[] = [
   {id:"settings",label:"Settings",group:"Security",icon:Settings,endpoint:"/api/admin/settings",description:"Trusted administrators, roles, policies and integrations."}
 ];
 
-function AuthScreen({error,busy,onEmail,onGoogle}:{error:string;busy:boolean;onEmail:(email:string,password:string)=>void;onGoogle:()=>void}) {
+function firebaseAuthCode(error:unknown):string {
+  return typeof error==="object"&&error!==null&&"code" in error?String((error as {code?:unknown}).code):"";
+}
+function firebaseAuthMessage(error:unknown,fallback:string):string {
+  const messages:Record<string,string>={
+    "auth/invalid-credential":"Email or password is incorrect.",
+    "auth/user-not-found":"No account was found for this email.",
+    "auth/wrong-password":"Email or password is incorrect.",
+    "auth/invalid-email":"Enter a valid email address.",
+    "auth/user-disabled":"This account is disabled. Contact your administrator.",
+    "auth/too-many-requests":"Too many sign-in attempts. Wait a little and try again.",
+    "auth/network-request-failed":"Could not reach Firebase. Check your internet connection and retry.",
+    "auth/operation-not-allowed":"This sign-in method is not enabled in Firebase Authentication.",
+    "auth/unauthorized-domain":"This website is not authorized in Firebase Authentication. Add its domain in Firebase Console.",
+    "auth/popup-closed-by-user":"Google sign-in was closed before it finished.",
+    "auth/account-exists-with-different-credential":"This email uses a different sign-in method. Use the provider linked to the account."
+  };
+  return messages[firebaseAuthCode(error)]||fallback;
+}
+
+function AuthScreen({error,notice,busy,onEmail,onGoogle,onReset}:{error:string;notice:string;busy:boolean;onEmail:(email:string,password:string)=>void;onGoogle:()=>void;onReset:(email:string)=>void}) {
   const [email,setEmail]=useState(""); const [password,setPassword]=useState("");
   return <main className="auth-layout">
     <section className="auth-story">
@@ -45,12 +65,14 @@ function AuthScreen({error,busy,onEmail,onGoogle}:{error:string;busy:boolean;onE
       {!firebaseConfigured&&<div className="alert warning"><Cloud/> Firebase web configuration is missing. Add the variables listed in <code>admin/.env.example</code>.</div>}
       <button className="google-button" disabled={!firebaseConfigured||busy} onClick={onGoogle}><b className="google-g">G</b> Continue with Google</button>
       <div className="separator"><span/>or use email<span/></div>
-      <form onSubmit={e=>{e.preventDefault();onEmail(email,password)}}>
+      <form onSubmit={e=>{e.preventDefault();onEmail(email.trim(),password)}}>
         <label>Email address<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} placeholder="admin@example.com" required/></label>
         <label>Password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Your password" required/></label>
-        <button className="primary" disabled={!firebaseConfigured||busy||!email||!password}>{busy?"Signing in…":"Sign in securely"}</button>
+        <button className="primary" disabled={!firebaseConfigured||busy||!email.trim()||!password}>{busy?"Signing in…":"Sign in securely"}</button>
       </form>
-      {error&&<div className="alert danger">{error}</div>}
+      <button type="button" className="auth-reset" disabled={!firebaseConfigured||busy||!email.trim()} onClick={()=>onReset(email.trim())}>Forgot password?</button>
+      {notice&&<div className="alert success" role="status">{notice}</div>}
+      {error&&<div className="alert danger" role="alert">{error}</div>}
       <p className="fineprint"><LockKeyhole/> Firebase confirms identity; StrictRecords server authorization grants management access.</p>
     </section>
   </main>;
@@ -66,6 +88,7 @@ export default function App() {
   const [authReady,setAuthReady]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
+  const [notice,setNotice]=useState("");
   const [section,setSection]=useState("overview");
   const [drawer,setDrawer]=useState(false);
   const [query,setQuery]=useState("");
@@ -76,13 +99,26 @@ export default function App() {
 
   useEffect(()=>{
     if(!auth){setAuthReady(true);return;}
-    return onAuthStateChanged(auth,async current=>{
-      setUser(current); setRole(null); setAuthReady(true); setError("");
-      if(current){
-        try { setRole(await verifyAdminSession(await current.getIdToken())); }
-        catch(e){setError(e instanceof Error?e.message:"Administrator role could not be verified.");}
+    let active=true;
+    setError("");
+    const redirectResult=getRedirectResult(auth).catch(e=>{
+      if(active)setError(firebaseAuthMessage(e,"Google sign-in could not be completed."));
+    });
+    const unsubscribe=onAuthStateChanged(auth,async current=>{
+      if(!active)return;
+      setUser(current);setRole(null);
+      if(!current){await redirectResult;if(active)setAuthReady(true);return;}
+      setAuthReady(false);
+      try {
+        const session=await verifyAdminSession(await current.getIdToken());
+        if(active)setRole(session);
+      } catch(e) {
+        if(active)setError(e instanceof Error?e.message:"Administrator role could not be verified.");
+      } finally {
+        if(active)setAuthReady(true);
       }
     });
+    return ()=>{active=false;unsubscribe();};
   },[]);
 
   const active=sections.find(s=>s.id===section)??sections[0];
@@ -98,21 +134,37 @@ export default function App() {
   },[user,role,active.endpoint]);
 
   const emailLogin=async(email:string,password:string)=>{
-    if(!auth)return;setBusy(true);setError("");
-    try{await signInWithEmailAndPassword(auth,email,password);}
-    catch(e){setError(e instanceof Error?e.message:"Email sign-in failed.");}
+    if(!auth)return;setBusy(true);setError("");setNotice("");
+    try{await signInWithEmailAndPassword(auth,email.trim(),password);}
+    catch(e){setError(firebaseAuthMessage(e,"Email sign-in failed. Check your details and try again."));}
     finally{setBusy(false);}
   };
   const googleLogin=async()=>{
-    if(!auth)return;setBusy(true);setError("");
+    if(!auth)return;setBusy(true);setError("");setNotice("");
     try{await signInWithPopup(auth,googleProvider);}
-    catch(e){setError(e instanceof Error?e.message:"Google sign-in failed.");}
-    finally{setBusy(false);}
+    catch(e){
+      const code=firebaseAuthCode(e);
+      if(code==="auth/popup-blocked"||code==="auth/operation-not-supported-in-this-environment"){
+        try{await signInWithRedirect(auth,googleProvider);return;}
+        catch(redirectError){setError(firebaseAuthMessage(redirectError,"Google redirect sign-in failed. Please retry."));}
+      } else {
+        setError(firebaseAuthMessage(e,"Google sign-in failed. Please retry."));
+      }
+    } finally{setBusy(false);}
+  };
+  const resetPassword=async(email:string)=>{
+    if(!auth)return;setBusy(true);setError("");setNotice("");
+    try{
+      await sendPasswordResetEmail(auth,email.trim());
+      setNotice("Password reset email sent. Check your inbox for the secure link.");
+    } catch(e) {
+      setError(firebaseAuthMessage(e,"Could not send the password reset email. Check the address and retry."));
+    } finally{setBusy(false);}
   };
   const logout=async()=>{if(auth)await signOut(auth);setUser(null);setRole(null);setError("");};
 
   if(!authReady)return <div className="boot"><span className="spinner"/>Preparing secure workspace…</div>;
-  if(!user)return <AuthScreen error={error} busy={busy} onEmail={emailLogin} onGoogle={googleLogin}/>;
+  if(!user)return <AuthScreen error={error} notice={notice} busy={busy} onEmail={emailLogin} onGoogle={googleLogin} onReset={resetPassword}/>;
   if(!role)return <div className="gate"><div className="gate-box"><span className="brand-icon"><ShieldCheck/></span><p className="kicker">IDENTITY VERIFIED · ROLE NOT VERIFIED</p><h1>Administrator authorization required</h1><p>Signed in as <b>{user.email}</b>. StrictRecords has not verified an OWNER, ADMIN or PARENT role for this account.</p><div className="alert warning"><Cloud/> {apiConfigured?error||"The admin session endpoint did not authorize this account.":"The HTTPS admin API is not configured. The local PC server is not reachable from this hosted site."}</div><p className="muted">Management data and controls remain locked until the trusted backend verifies your role.</p><button className="secondary" onClick={logout}><LogOut/> Sign out</button></div></div>;
   if(!apiConfigured)return <div className="gate"><div className="gate-box"><span className="brand-icon"><Cloud/></span><p className="kicker">BACKEND NOT CONNECTED</p><h1>Secure connection required</h1><p>Firebase authenticated your identity, but VITE_STRICTRECORDS_API_BASE_URL is not configured. The existing SQLite service on your PC cannot be reached by Vercel.</p><button className="secondary" onClick={logout}><LogOut/> Sign out</button></div></div>;
 

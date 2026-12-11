@@ -1,0 +1,19 @@
+Merge these match blocks into the EXISTING Firestore security rules for the same Firebase project.
+Do not replace your existing application rules with this snippet.
+
+The Vercel serverless functions use Firebase Admin SDK, which bypasses client Firestore security rules.
+The browser and Android clients must not read or modify parent-access records directly.
+
+match /strictrecordsParentAccessRequests/{document=**} {
+  allow read, write: if false;
+}
+
+match /strictrecordsParentChildLinks/{document=**} {
+  allow read, write: if false;
+}
+
+match /strictrecordsParentAccessAudit/{document=**} {
+  allow read, write: if false;
+}
+
+Deploy the merged rules using your existing Firebase deployment process.

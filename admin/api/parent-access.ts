@@ -1,6 +1,6 @@
 import { FieldValue, Timestamp, type QueryDocumentSnapshot } from "firebase-admin/firestore";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { getAdminServices, handleAuthError, requireVerifiedUser } from "../server/firebaseAdmin";
+import { getAdminServices, handleAuthError, requireVerifiedUser } from "../server/firebaseAdmin.js";
 
 const REQUESTS = "strictrecordsParentAccessRequests";
 const LINKS = "strictrecordsParentChildLinks";

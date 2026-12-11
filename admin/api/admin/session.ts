@@ -27,10 +27,13 @@ function permissionsFor(role: Role, links: QueryDocumentSnapshot[]): string[] {
   if (role === "PARENT") {
     const scopes = new Set<string>();
     links.forEach((doc) => {
+      const childUid = String(doc.get("childUid") || "");
       const values = doc.get("approvedScopes");
-      if (Array.isArray(values)) values.forEach((value) => scopes.add(String(value)));
+      if (childUid && Array.isArray(values)) {
+        values.forEach((value) => scopes.add("child:" + childUid + ":" + String(value)));
+      }
     });
-    return [...scopes].map((scope) => "child-data:" + scope);
+    return [...scopes];
   }
   return ["parent-access:request", "parent-access:respond", "parent-access:revoke"];
 }

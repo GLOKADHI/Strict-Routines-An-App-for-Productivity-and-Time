@@ -40,6 +40,31 @@ function userName(user: Record<string, unknown>): string {
   return typeof user.name === "string" ? user.name : "";
 }
 
+async function notifyChildByEmail(childEmail: string, parentEmail: string, requestId: string): Promise<"EMAIL_SENT" | "IN_APP_ONLY" | "EMAIL_FAILED"> {
+  const apiKey = process.env.RESEND_API_KEY;
+  const from = process.env.ACCESS_REQUEST_FROM_EMAIL;
+  if (!apiKey || !from) return "IN_APP_ONLY";
+  const portalUrl = process.env.ADMIN_PORTAL_URL || "https://strictrecords-admin.vercel.app";
+  try {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + apiKey,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from,
+        to: [childEmail],
+        subject: "StrictRecords parent access request",
+        text: parentEmail + " has requested access to your StrictRecords account. Sign in with this exact verified email address to review the request: " + childEmail + ". Open " + portalUrl + " and review Parent & child account access. Request reference: " + requestId + ". No data is shared unless you explicitly accept.",
+      }),
+    });
+    return response.ok ? "EMAIL_SENT" : "EMAIL_FAILED";
+  } catch {
+    return "EMAIL_FAILED";
+  }
+}
+
 function toIso(value: unknown): string | null {
   if (value && typeof value === "object" && "toDate" in value) {
     return (value as { toDate: () => Date }).toDate().toISOString();
@@ -154,13 +179,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         createdAt: FieldValue.serverTimestamp(),
       });
 
+      const notificationStatus = await notifyChildByEmail(childEmail, email, requestRef.id);
       return res.status(201).json({
         requestId: requestRef.id,
         status: "PENDING",
         childEmail,
         requestedScopes: scopes,
+        notificationStatus,
         expiresAt: expiresAt.toDate().toISOString(),
-        message: "Access request created. The child must sign in with this verified email and explicitly accept it.",
+        message: notificationStatus === "EMAIL_SENT"
+          ? "Access request created and email invitation sent. The child must sign in with this verified email and explicitly accept it."
+          : "Access request created. The child can see it after signing in with this verified email. Email delivery is not configured or failed.",
       });
     }
 

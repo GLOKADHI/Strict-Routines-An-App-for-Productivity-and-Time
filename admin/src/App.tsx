@@ -30,7 +30,7 @@ const sections: Section[] = [
   {id:"settings",label:"Settings",group:"Security",icon:Settings,endpoint:"/api/admin/settings",description:"Trusted administrators, roles, policies and integrations."}
 ];
 
-function AuthScreen({error,busy,onEmail,onGoogle,onReset}:{error,busy,success}:{error:string;busy:boolean;success:string;onEmail:(email:string,password:string)=>void;onGoogle:()=>void;onReset:(email:string)=>void}) {
+function AuthScreen({error,busy,success,onEmail,onGoogle,onReset}:{error:string;busy:boolean;success:string;onEmail:(email:string,password:string)=>void;onGoogle:()=>void;onReset:(email:string)=>void}) {
   const [email,setEmail]=useState(""); const [password,setPassword]=useState("");
   return <main className="auth-layout">
     <section className="auth-story">

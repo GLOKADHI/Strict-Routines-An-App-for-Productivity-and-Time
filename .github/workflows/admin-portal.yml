@@ -1,0 +1,29 @@
+name: Admin portal build
+on:
+  push:
+    branches: [admin-portal-bootstrap]
+    paths: ["admin/**", ".github/workflows/admin-portal.yml"]
+  pull_request:
+    branches: [main]
+    paths: ["admin/**", ".github/workflows/admin-portal.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: admin-portal-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: admin/package-lock.json
+      - run: npm install --no-audit --no-fund
+      - run: npm run build

@@ -9,21 +9,21 @@ const AUDIT = "strictrecordsParentAccessAudit";
 // These are the child-owned StrictRecords data categories that can be shared.
 // Global owner-only configuration, secrets, credentials and service tokens are never included.
 const ALLOWED_SCOPES = [
-  "profile",
-  "proofs",
-  "points",
-  "schedules",
-  "attendance",
-  "diet",
-  "hydration",
-  "workouts",
-  "sleep",
-  "locations",
-  "devices",
-  "platform-access",
-  "bookings",
-  "chat-history",
-  "statistics",
+  "profile:read",
+  "proofs:read", "proofs:review",
+  "points:read", "points:adjust",
+  "schedules:read", "schedules:manage",
+  "attendance:read",
+  "diet:read", "diet:manage",
+  "hydration:read", "hydration:manage",
+  "workouts:read", "workouts:manage",
+  "sleep:read",
+  "locations:read", "locations:manage",
+  "devices:read", "devices:manage",
+  "platform-access:read", "platform-access:manage",
+  "bookings:read", "bookings:manage",
+  "chat-history:read", "chat-responses:manage",
+  "statistics:read",
 ] as const;
 
 type Action = "request" | "accept" | "decline" | "cancel" | "revoke";

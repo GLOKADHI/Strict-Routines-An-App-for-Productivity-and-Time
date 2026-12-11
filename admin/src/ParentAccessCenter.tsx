@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Check, CheckCircle2, Clock3, Link2, LogOut, Mail, RefreshCw, ShieldCheck, Users, X, XCircle } from "lucide-react";
 import { api } from "./api";
 import type { User } from "firebase/auth";
@@ -66,7 +66,7 @@ export default function ParentAccessCenter({
 
   useEffect(()=>{void refresh();},[refresh]);
 
-  const sendRequest=async(e:React.FormEvent)=>{
+  const sendRequest=async(e:FormEvent)=>{
     e.preventDefault();setWorking(true);setError("");setNotice("");
     try{
       const token=await user.getIdToken();

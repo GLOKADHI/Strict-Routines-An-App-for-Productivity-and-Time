@@ -30,12 +30,32 @@ type ActiveLink = {
 type AccessData = { incoming: AccessRequest[]; outgoing: AccessRequest[]; activeLinks: ActiveLink[]; scopes: string[] };
 
 const scopeLabels: Record<string,string> = {
-  profile:"Profile", proofs:"Proofs and evidence", points:"Points and rewards",
-  schedules:"Schedules", attendance:"Hourly attendance", diet:"Diet and food journal",
-  hydration:"Water intake", workouts:"Gym and workouts", sleep:"Sleep records",
-  locations:"Location history", devices:"Android and PC device status",
-  "platform-access":"Social media and music access", bookings:"Travel, movie and exam bookings",
-  "chat-history":"StrictRecords assistant conversations", statistics:"Productivity statistics",
+  "profile:read":"Profile and account summary",
+  "proofs:read":"View submitted proof images and results",
+  "proofs:review":"Review and decide eligible proofs",
+  "points:read":"View points and transaction history",
+  "points:adjust":"Manage child points under StrictRecords rules",
+  "schedules:read":"View routines and schedules",
+  "schedules:manage":"Manage child-specific schedules",
+  "attendance:read":"View hourly and college attendance",
+  "diet:read":"View meals and nutrition",
+  "diet:manage":"Manage food entries and corrections",
+  "hydration:read":"View water-intake evidence",
+  "hydration:manage":"Manage hydration records",
+  "workouts:read":"View gym and workout history",
+  "workouts:manage":"Manage workout records and Gym Mode",
+  "sleep:read":"View sleep records",
+  "locations:read":"View registered places and location evidence",
+  "locations:manage":"Manage child-specific registered places",
+  "devices:read":"View Android and PC status",
+  "devices:manage":"Manage child device settings and approved commands",
+  "platform-access:read":"View social and music access",
+  "platform-access:manage":"Manage child platform allow/block requests",
+  "bookings:read":"View travel, movie and exam bookings",
+  "bookings:manage":"Manage child bookings",
+  "chat-history:read":"View StrictRecords assistant conversations",
+  "chat-responses:manage":"Manage child chat permissions and responses",
+  "statistics:read":"View daily, weekly and monthly statistics",
 };
 
 export default function ParentAccessCenter({
@@ -115,7 +135,7 @@ export default function ParentAccessCenter({
       <div className="pa-card-head"><div><p className="kicker">PARENT REQUEST</p><h2>Request access to a child account</h2><p>Enter the child's email address. They must sign in to StrictRecords with that same verified email and approve the request.</p></div><Mail/></div>
       <form className="pa-form" onSubmit={sendRequest}>
         <label>Child's verified account email<input type="email" value={childEmail} onChange={e=>setChildEmail(e.target.value)} placeholder="child@example.com" required/></label>
-        <div className="pa-consent-summary"><b>Requested data access</b><p>All selected child-owned StrictRecords categories are requested. The child sees this list and must explicitly approve it. This does not include passwords, authentication tokens or global owner credentials.</p><div className="pa-scope-grid">{visibleScopes.map(s=><span key={s}>{scopeLabels[s]||s}</span>)}</div></div>
+        <div className="pa-consent-summary"><b>Requested data access</b><p>All child-owned data categories and selected child-specific management controls are requested. The child sees this list and must explicitly approve it. This does not include passwords, authentication tokens, global marketplace configuration or global owner credentials.</p><div className="pa-scope-grid">{visibleScopes.map(s=><span key={s}>{scopeLabels[s]||s}</span>)}</div></div>
         <button className="pa-primary" disabled={working||!childEmail.trim()}>{working?"Sending request…":"Send parent access request"}</button>
       </form>
       <p className="pa-footnote">Only verified accounts can request or approve access. Requests expire after 30 days. No data is shared until the child accepts.</p>

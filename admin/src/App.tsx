@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
 import { onAuthStateChanged, signInWithEmailAndPassword, signInWithPopup, signOut, type User } from "firebase/auth";
 import {
-  Activity, Bell, CalendarDays, CheckCircle2, ChevronDown, ChevronRight, CircleHelp,
-  ClipboardCheck, Cloud, Coins, Database, FileCheck2, FileClock, Gauge, HeartPulse,
+  Bell, CalendarDays, CheckCircle2, ChevronDown, ChevronRight, CircleHelp,
+  ClipboardCheck, Cloud, Database, FileCheck2, FileClock, Gauge, HeartPulse,
   LayoutDashboard, Leaf, LockKeyhole, LogOut, MapPin, Menu, Monitor, Package,
-  Search, Settings, Shield, ShieldCheck, Smartphone, Sparkles, Utensils, Users,
-  Wallet, X, Youtube, type LucideIcon
+  Search, Settings, Shield, ShieldCheck, Sparkles, X, Youtube, type LucideIcon
 } from "lucide-react";
 import { api, apiConfigured, verifyAdminSession, type AdminSession } from "./api";
 import { auth, firebaseConfigured, googleProvider } from "./firebase";

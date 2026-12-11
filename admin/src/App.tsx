@@ -123,7 +123,9 @@ export default function App() {
         setSuccess("");
         if(current&&apiConfigured){
           try{
-            const token=await current.getIdToken();
+            // The APK may have just assigned OWNER custom claims. Force-refresh so the web
+            // portal sees the newly assigned server-side role without requiring sign-out.
+            const token=await current.getIdToken(true);
             const verified=await verifyAdminSession(token);
             if(active)setRole(verified);
           }catch(e){

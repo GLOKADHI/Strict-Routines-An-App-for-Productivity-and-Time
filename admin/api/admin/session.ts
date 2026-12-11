@@ -83,6 +83,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       permissions: permissionsFor(role, activeLinks),
       linkedChildren,
       emailVerified: true,
+      accountType: email && email === (process.env.STUDENT_EMAIL || "").trim().toLowerCase()
+        ? "STUDENT"
+        : (role === "PARENT" ? "PARENT" : "STANDARD"),
     });
   } catch (error) {
     return handleAuthError(error, res);

@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import type { QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { getAdminServices, handleAuthError, requireVerifiedUser } from "../_lib/firebase";
 
 type Role = "OWNER" | "ADMIN" | "PARENT" | "READ_ONLY" | "USER";
@@ -18,7 +19,7 @@ function privilegedRole(email: string, claims: Record<string, unknown>): Role | 
   return null;
 }
 
-function permissionsFor(role: Role, links: FirebaseFirestore.QueryDocumentSnapshot[]): string[] {
+function permissionsFor(role: Role, links: QueryDocumentSnapshot[]): string[] {
   if (role === "OWNER" || role === "ADMIN") return ["*"];
   if (role === "READ_ONLY") {
     return ["overview:read", "proofs:read", "attendance:read", "health:read", "bookings:read", "statistics:read", "devices:read"];

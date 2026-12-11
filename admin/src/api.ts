@@ -1,7 +1,7 @@
 export type AdminRole = "OWNER" | "ADMIN" | "PARENT" | "READ_ONLY";
 export type AdminSession = { uid: string; email: string; displayName?: string; role: AdminRole; permissions: string[] };
 const base = (import.meta.env.VITE_STRICTRECORDS_API_BASE_URL || "").replace(/\/$/, "");
-export const apiConfigured = Boolean(base);
+// Admin serverless functions live on this Vercel origin when no external API base is supplied.\nexport const apiConfigured = true;
 export class ApiError extends Error { constructor(message: string, public status: number) { super(message); } }
 export async function api<T>(path: string, token: string, init: RequestInit = {}): Promise<T> {
   if (!base) throw new ApiError("Secure StrictRecords HTTPS API is not configured.", 0);

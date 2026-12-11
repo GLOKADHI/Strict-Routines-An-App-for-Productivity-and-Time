@@ -186,7 +186,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const expiry = data.expiresAt as Timestamp | undefined;
         if (expiry && expiry.toMillis() < Date.now()) {
           tx.update(requestRef, { status: "EXPIRED", updatedAt: FieldValue.serverTimestamp() });
-          throw new Error("REQUEST_EXPIRED");
+          return { status: "EXPIRED", link: null };
         }
 
         if (action === "decline") {
@@ -242,6 +242,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         createdAt: FieldValue.serverTimestamp(),
       });
 
+      if (requestResult.status === "EXPIRED") {
+        return res.status(410).json({ error: "REQUEST_EXPIRED", message: "This invitation has expired." });
+      }
       return res.status(200).json({ ...requestResult, message: "The request was processed successfully." });
     }
 

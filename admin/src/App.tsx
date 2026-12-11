@@ -4,7 +4,7 @@ import {
   Bell, CalendarDays, CheckCircle2, ChevronDown, ChevronRight, CircleHelp,
   ClipboardCheck, Cloud, Coins, Database, FileCheck2, FileClock, Gauge, HeartPulse,
   LayoutDashboard, Leaf, LockKeyhole, LogOut, MapPin, Menu, Monitor, Package,
-  Search, Settings, Shield, ShieldCheck, Sparkles, X, Youtube, type LucideIcon
+  Search, Settings, Shield, ShieldCheck, Sparkles, Users, X, Youtube, type LucideIcon
 } from "lucide-react";
 import { api, apiConfigured, verifyAdminSession, type AdminSession } from "./api";
 import { auth, firebaseConfigured, authPersistenceReady, completeGoogleRedirect, friendlyFirebaseError, sendAdminPasswordReset, sendVerificationEmail, refreshVerifiedUser, signInWithEmail, signInWithGoogle } from "./firebase";
@@ -26,6 +26,7 @@ const sections: Section[] = [
   {id:"bookings",label:"Prebooking",group:"Management",icon:CalendarDays,endpoint:"/api/admin/bookings",description:"Travel, movie, exam and activity bookings."},
   {id:"attendance",label:"Hourly attendance",group:"Management",icon:ClipboardCheck,endpoint:"/api/admin/attendance",description:"Hourly slots, attendance evidence and eligible points."},
   {id:"statistics",label:"Statistics",group:"Insights",icon:Gauge,endpoint:"/api/admin/statistics",description:"Daily, weekly and monthly performance analytics."},
+  {id:"family-access",label:"Family access",group:"Security",icon:Users,endpoint:"/api/parent-access",description:"Request verified access to the student account and manage consent links."},
   {id:"notifications",label:"Notifications",group:"Insights",icon:Bell,endpoint:"/api/admin/notifications",description:"Delivery status and important activity alerts."},
   {id:"audit",label:"Audit logs",group:"Security",icon:FileClock,endpoint:"/api/admin/audit",description:"Privileged actions, policy changes and decisions."},
   {id:"settings",label:"Settings",group:"Security",icon:Settings,endpoint:"/api/admin/settings",description:"Trusted administrators, roles, policies and integrations."}
@@ -123,7 +124,9 @@ export default function App() {
         setSuccess("");
         if(current&&apiConfigured){
           try{
-            const token=await current.getIdToken();
+            // The APK may have just assigned OWNER custom claims. Force-refresh so the web
+            // portal sees the newly assigned server-side role without requiring sign-out.
+            const token=await current.getIdToken(true);
             const verified=await verifyAdminSession(token);
             if(active)setRole(verified);
           }catch(e){
@@ -143,7 +146,7 @@ export default function App() {
 
   const active=sections.find(s=>s.id===section)??sections[0];
   useEffect(()=>{
-    if(!user||!role||!apiConfigured)return;
+    if(!user||!role||!apiConfigured||section==="family-access")return;
     let alive=true;
     setPayload(null);setLoadError("");setLoading(true);
     user.getIdToken().then(token=>api<Record<string,unknown>>(active.endpoint,token))
@@ -151,7 +154,7 @@ export default function App() {
       .catch(e=>{if(alive)setLoadError(e instanceof Error?e.message:"Service unavailable.");})
       .finally(()=>{if(alive)setLoading(false);});
     return ()=>{alive=false;};
-  },[user,role,active.endpoint]);
+  },[user,role,active.endpoint,section]);
 
   const emailLogin=async(email:string,password:string)=>{
     if(!auth)return;setBusy(true);setError("");setSuccess("");
@@ -188,7 +191,7 @@ export default function App() {
   return <div className={light?"app light":"app"}>
     <aside className={drawer?"sidebar open":"sidebar"}>
       <div className="sidebar-brand"><span className="brand-icon"><ShieldCheck/></span><div><b>StrictRecords</b><small>Control centre</small></div><button className="icon-btn close-drawer" onClick={()=>setDrawer(false)}><X/></button></div>
-      <div className="profile-chip"><div className="avatar">{(user.displayName||user.email||"A").slice(0,1).toUpperCase()}</div><div className="profile-text"><b>{user.displayName||user.email}</b><small>{role.role} · Authorized</small></div><span className="online-dot"/></div>
+      <div className="profile-chip"><div className="avatar">{(user.displayName||user.email||"A").slice(0,1).toUpperCase()}</div><div className="profile-text"><b>{user.displayName||user.email}</b><small>{role.accountType || role.role} · {role.role} · Authorized</small></div><span className="online-dot"/></div>
       <nav>{groups.map(group=><div className="nav-group" key={group}><p>{group}</p>{sections.filter(s=>s.group===group).map(s=>{const Icon=s.icon;return <button key={s.id} className={section===s.id?"nav-link selected":"nav-link"} onClick={()=>{setSection(s.id);setDrawer(false);}}><Icon/><span>{s.label}</span>{section===s.id&&<i/>}</button>;})}</div>)}</nav>
       <div className="sidebar-foot"><div><ShieldCheck/><span>Server-authorized controls<small>Every change is audited</small></span></div><button className="nav-link" onClick={logout}><LogOut/><span>Sign out</span></button></div>
     </aside>
@@ -196,12 +199,14 @@ export default function App() {
       <header className="topbar"><button className="icon-btn open-drawer" onClick={()=>setDrawer(true)}><Menu/></button><div className="breadcrumbs">Control centre <ChevronRight/> <b>{active.label}</b></div><div className="top-right"><span className="api-chip"><i/> Session verified</span><button className="icon-btn" aria-label="Toggle theme" onClick={()=>setLight(!light)}>{light?"☾":"☼"}</button><button className="icon-btn" aria-label="Notifications"><Bell/></button><div className="user-tag"><div className="avatar tiny">{(user.displayName||user.email||"A").slice(0,1).toUpperCase()}</div>{user.displayName||user.email}<ChevronDown/></div></div></header>
       <main className="page">
         <div className="page-title"><div><p className="kicker">STRICTRECORDS / {active.group.toUpperCase()}</p><h1>{active.label}</h1><p>{active.description}</p></div><div className="page-tools"><div className="search"><Search/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Find a section"/></div><span className="today">{new Date().toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"})}</span></div></div>
+        {section==="family-access" ? <ParentAccessCenter user={user} session={role} onRefreshSession={async()=>{const token=await user.getIdToken(true);setRole(await verifyAdminSession(token));}} onLogout={logout}/> : <>
         {section==="overview"&&<div className="hero-card"><div><p className="kicker">ADMINISTRATOR OVERVIEW</p><h2>Welcome, {user.displayName?.split(" ")[0]||"there"}.</h2><p>Live operational data from the authoritative StrictRecords backend.</p></div><div className="hero-symbol"><Leaf/></div></div>}
         {loadError&&<div className="alert warning"><Database/><span><b>{active.label} unavailable</b><br/>{loadError}</span></div>}
         {loading?<div className="skeleton-grid">{[1,2,3,4].map(i=><div className="skeleton" key={i}/>)}</div>:section==="overview"&&metrics.length>0?<div className="metrics">{metrics.slice(0,8).map(([key,value])=><div className="metric" key={key}><span>{key.replaceAll("_"," ")}</span><strong>{String(value)}</strong><small>Authoritative backend value</small></div>)}</div>:null}
         {!loading&&!loadError&&section==="overview"&&!metrics.length&&<EmptyState icon={Cloud} title="Waiting for live StrictRecords data" text="The API has not returned overview metrics. No sample totals are inserted into this dashboard." endpoint={active.endpoint}/>}
         {!loading&&!loadError&&section!=="overview"&&<>{rows.length>0?<div className="table-card"><div className="table-wrap"><table><thead><tr>{Object.keys(rows[0]).slice(0,8).map(key=><th key={key}>{key.replaceAll("_"," ")}</th>)}</tr></thead><tbody>{rows.filter(row=>JSON.stringify(row).toLowerCase().includes(query.toLowerCase())).map((row,index)=><tr key={String(row.id??index)}>{Object.values(row).slice(0,8).map((value,index2)=><td key={index2}>{typeof value==="object"?JSON.stringify(value):String(value??"—")}</td>)}</tr>)}</tbody></table></div></div>:<EmptyState icon={active.icon} title="No live records returned" text="This module will display real StrictRecords records once its secure API endpoint is connected. No sample data or unverified controls are shown." endpoint={active.endpoint}/>}</>}
         {section==="overview"&&!loading&&!loadError&&<div className="lower"><div className="surface-card"><div className="card-heading"><div><p className="kicker">ACTIVITY</p><h3>Recent events</h3></div><span className="soft-label">Live records</span></div><div className="empty-row"><CircleHelp/><span>Recent events will appear after the audit feed is connected.</span></div></div><div className="surface-card"><div className="card-heading"><div><p className="kicker">SYSTEM HEALTH</p><h3>Connected services</h3></div></div>{["Gemma model","Windows device","Android device","Evidence pipeline"].map(name=><div className="service-row" key={name}><span><i/>{name}</span><b>Awaiting API</b></div>)}</div></div>}
+        </>}
       </main>
       <footer><span>StrictRecords · Secure control workspace</span><span>{role.email} · {role.role}</span></footer>
     </section>

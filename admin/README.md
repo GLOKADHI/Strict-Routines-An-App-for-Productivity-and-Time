@@ -74,3 +74,36 @@ Create a Vercel project linked to this repository with:
 - Output: `dist`
 
 Add the environment variables from `.env.example` for Preview and Production. Add the deployed domain to Firebase Authorized Domains. Add the production HTTPS backend URL only after the secure API is deployed and tested.
+
+
+## One-time APK owner registration
+
+The APK displays a first-run app-owner registration screen. The owner can sign in or create an Email/Password Firebase account, or use Google sign-in. Email/Password accounts must click the Firebase verification link before the APK submits the owner claim. Google sign-in uses a verified Google identity.
+
+The server allows exactly one app-owner claim:
+- Vercel must have `OWNER_BOOTSTRAP_EMAIL` set to the exact email that is permitted to claim the first owner slot.
+- The APK sends a Firebase ID token to `POST /api/mobile/admin-bootstrap`.
+- The Vercel function verifies the token/revocation and exact email match, atomically creates `strictrecordsAppAdmin/owner` in Firestore, then sets the `strictrecordsRole=OWNER` custom claim.
+- Other accounts cannot take over the owner slot. After successful registration, the APK hides its registration screen and local PIN admin console entry and links to the admin web portal.
+- The local preference is only a UI cache. Firestore is authoritative, so clearing app storage does not reopen registration.
+
+Server environment variables required for this flow: `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, `OWNER_BOOTSTRAP_EMAIL`, and `ADMIN_PORTAL_URL`. The Firebase project must have Cloud Firestore enabled. The production API domain must be publicly reachable by the APK; do not embed a Vercel SSO bypass token in the APK.
+
+### Register the Android Firebase app
+
+Register Android package `com.strictrecords.app` in Firebase Project Settings → Your apps. Add the SHA-1 and SHA-256 fingerprints for the debug and release signing certificates. Enable Google and Email/Password under Authentication → Sign-in method.
+
+The Gradle build reads these local properties (put them in your user-level `~/.gradle/gradle.properties` or CI secrets; do not commit local signing credentials):
+
+```properties
+STRICTRECORDS_FIREBASE_API_KEY=your_firebase_web_api_key
+STRICTRECORDS_FIREBASE_PROJECT_ID=strict-records-6d0ab
+STRICTRECORDS_FIREBASE_SENDER_ID=451667689652
+STRICTRECORDS_FIREBASE_ANDROID_APP_ID=1:451667689652:android:YOUR_ANDROID_APP_ID_SUFFIX
+STRICTRECORDS_GOOGLE_WEB_CLIENT_ID=YOUR_WEB_OAUTH_CLIENT_ID.apps.googleusercontent.com
+STRICTRECORDS_ADMIN_API_BASE_URL=https://strictrecords-admin.vercel.app
+```
+
+Use the Android App ID from the newly registered Android app (not the Web App ID). Use the Web OAuth client ID from the Firebase/Google Cloud OAuth clients for the Google ID-token flow. The exact Android App ID, OAuth client ID and signing fingerprints are project-specific and are not present in the repository. Without them, the Android registration screen remains unavailable for Firebase sign-in, but the app still builds and reports what is missing.
+
+The Firebase web API key is a client identifier, not a service-account private key. Restrict API key usage appropriately for the Android package and signing certificate after adding the app.

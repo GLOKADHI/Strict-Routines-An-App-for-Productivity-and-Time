@@ -8,6 +8,7 @@ export type AdminSession = {
   permissions: string[];
   linkedChildren?: LinkedChild[];
   emailVerified?: boolean;
+  accountType?: "STUDENT" | "PARENT" | "STANDARD";
 };
 
 const base = (import.meta.env.VITE_STRICTRECORDS_API_BASE_URL || "").replace(/\/$/, "");

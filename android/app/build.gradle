@@ -3,13 +3,28 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
-buildDir = file(project.findProperty("STRICTRECORDS_ANDROID_BUILD_DIR") ?: "C:/Users/lokad/.strictrecords_build/app")
+def strictRecordsBuildDir = project.findProperty("STRICTRECORDS_ANDROID_BUILD_DIR") ?: System.getenv("STRICTRECORDS_ANDROID_BUILD_DIR")
+if (strictRecordsBuildDir != null && !strictRecordsBuildDir.toString().isBlank()) {
+    buildDir = file(strictRecordsBuildDir.toString())
+} else if (org.gradle.internal.os.OperatingSystem.current().isWindows()) {
+    buildDir = file("C:/Users/lokad/.strictrecords_build/app")
+} else {
+    buildDir = file("${rootDir}/build")
+}
 
 def releaseStoreFile = project.findProperty("STRICTRECORDS_RELEASE_STORE_FILE") ?: System.getenv("STRICTRECORDS_RELEASE_STORE_FILE")
 def releaseStorePassword = project.findProperty("STRICTRECORDS_RELEASE_STORE_PASSWORD") ?: System.getenv("STRICTRECORDS_RELEASE_STORE_PASSWORD")
 def releaseKeyAlias = project.findProperty("STRICTRECORDS_RELEASE_KEY_ALIAS") ?: System.getenv("STRICTRECORDS_RELEASE_KEY_ALIAS")
 def releaseKeyPassword = project.findProperty("STRICTRECORDS_RELEASE_KEY_PASSWORD") ?: System.getenv("STRICTRECORDS_RELEASE_KEY_PASSWORD")
 def hasReleaseSigning = [releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword].every { it != null && !it.toString().isBlank() }
+def strictRecordsFirebaseApiKey = project.findProperty("STRICTRECORDS_FIREBASE_API_KEY") ?: System.getenv("STRICTRECORDS_FIREBASE_API_KEY") ?: ""
+def strictRecordsFirebaseProjectId = project.findProperty("STRICTRECORDS_FIREBASE_PROJECT_ID") ?: System.getenv("STRICTRECORDS_FIREBASE_PROJECT_ID") ?: "strict-records-6d0ab"
+def strictRecordsFirebaseSenderId = project.findProperty("STRICTRECORDS_FIREBASE_SENDER_ID") ?: System.getenv("STRICTRECORDS_FIREBASE_SENDER_ID") ?: "451667689652"
+def strictRecordsFirebaseAndroidAppId = project.findProperty("STRICTRECORDS_FIREBASE_ANDROID_APP_ID") ?: System.getenv("STRICTRECORDS_FIREBASE_ANDROID_APP_ID") ?: ""
+def strictRecordsGoogleWebClientId = project.findProperty("STRICTRECORDS_GOOGLE_WEB_CLIENT_ID") ?: System.getenv("STRICTRECORDS_GOOGLE_WEB_CLIENT_ID") ?: ""
+def strictRecordsAdminApiBaseUrl = project.findProperty("STRICTRECORDS_ADMIN_API_BASE_URL") ?: System.getenv("STRICTRECORDS_ADMIN_API_BASE_URL") ?: "https://strictrecords-admin.vercel.app"
+def asBuildConfigString = { value -> '"' + value.toString().replace('\\', '\\\\').replace('"', '\\"') + '"' }
+
 
 android {
     namespace 'com.strictrecords.app'
@@ -22,6 +37,12 @@ android {
         targetSdk 34
         versionCode 87
         versionName "1.18.18"
+        buildConfigField "String", "STRICTRECORDS_FIREBASE_API_KEY", asBuildConfigString(strictRecordsFirebaseApiKey)
+        buildConfigField "String", "STRICTRECORDS_FIREBASE_PROJECT_ID", asBuildConfigString(strictRecordsFirebaseProjectId)
+        buildConfigField "String", "STRICTRECORDS_FIREBASE_SENDER_ID", asBuildConfigString(strictRecordsFirebaseSenderId)
+        buildConfigField "String", "STRICTRECORDS_FIREBASE_ANDROID_APP_ID", asBuildConfigString(strictRecordsFirebaseAndroidAppId)
+        buildConfigField "String", "STRICTRECORDS_GOOGLE_WEB_CLIENT_ID", asBuildConfigString(strictRecordsGoogleWebClientId)
+        buildConfigField "String", "STRICTRECORDS_ADMIN_API_BASE_URL", asBuildConfigString(strictRecordsAdminApiBaseUrl)
         testInstrumentationRunner "com.strictrecords.app.CameraReplayInstrumentation"
     }
 
@@ -81,6 +102,10 @@ gradle.taskGraph.whenReady { graph ->
 }
 
 dependencies {
+
+    implementation platform('com.google.firebase:firebase-bom:35.3.0')
+    implementation 'com.google.firebase:firebase-auth'
+    implementation 'com.google.android.gms:play-services-auth:21.6.0'
 
     implementation 'com.google.mlkit:face-detection:16.1.7'
     implementation 'com.google.mlkit:text-recognition:16.0.1'

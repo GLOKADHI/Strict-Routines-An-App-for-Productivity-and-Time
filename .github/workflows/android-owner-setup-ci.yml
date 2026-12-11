@@ -1,0 +1,39 @@
+name: Android Owner Setup CI
+
+on:
+  push:
+    branches:
+      - apk-one-time-admin-owner
+  pull_request:
+    paths:
+      - "android/**"
+      - ".github/workflows/android-owner-setup-ci.yml"
+
+jobs:
+  compile-debug-apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    env:
+      STRICTRECORDS_ANDROID_BUILD_DIR: build
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: ''
+          accept-android-sdk-licenses: true
+      - name: Install Android platform and build tools
+        run: sdkmanager "platform-tools" "platforms;android-34" "build-tools;35.0.0"
+      - name: Grant Gradle wrapper permission
+        run: chmod +x ./gradlew
+      - name: Compile debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon

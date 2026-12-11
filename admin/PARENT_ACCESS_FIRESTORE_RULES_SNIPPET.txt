@@ -17,3 +17,11 @@ match /strictrecordsParentAccessAudit/{document=**} {
 }
 
 Deploy the merged rules using your existing Firebase deployment process.
+
+match /strictrecordsAppAdmin/{document=**} {
+  allow read, write: if false;
+}
+
+match /strictrecordsAppAdminAudit/{document=**} {
+  allow read, write: if false;
+}

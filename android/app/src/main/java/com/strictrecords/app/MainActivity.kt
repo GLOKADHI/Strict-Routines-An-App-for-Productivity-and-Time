@@ -163,6 +163,9 @@ class MainActivity : Activity() {
     private var schedulePendingDraftInitialized: Boolean = false
     private var activeTab = "HOME"
     private var isAdminMode = false
+    private var appOwnerRegistered: Boolean = false
+    private var appOwnerRegistrationStatusMessage: String = "Checking secure app-owner registration status…"
+    private val requestAdminOwnerSetup = 9416
     private var adminSubTab = "OVERVIEW"
     private var activeFilter = "ALL"
     private var showAllHourlyCheckpoints = true
@@ -573,6 +576,12 @@ class MainActivity : Activity() {
         }
         splashOverlay.visibility = View.GONE
 
+        // First-install owner setup is checked by the authoritative Vercel API.
+        // Once claimed, the APK hides its local admin console permanently.
+        appOwnerRegistered = AdminOwnerBootstrapManager.isOwnerRegisteredLocally(this)
+        refreshUi()
+        checkAdminOwnerRegistration(showPrompt = true)
+
         // In-App APK Updater Registration (Requirements 1, 4, 6)
         updateListener = object : AppUpdateManager.UpdateListener {
             override fun onUpdateStateChanged(
@@ -629,6 +638,45 @@ class MainActivity : Activity() {
         PersistentUploadQueueManager.triggerQueueProcessingAsync(this)
     }
 
+    private fun checkAdminOwnerRegistration(showPrompt: Boolean) {
+        if (AdminOwnerBootstrapManager.isOwnerRegisteredLocally(this)) {
+            appOwnerRegistered = true
+            return
+        }
+        AdminOwnerBootstrapManager.refreshStatus(this) { status ->
+            if (isFinishing || isDestroyed) return@refreshStatus
+            appOwnerRegistrationStatusMessage = status.message
+            appOwnerRegistered = status.ownerRegistered
+            if (status.ownerRegistered) {
+                AdminOwnerBootstrapManager.markOwnerRegistered(this, "", status.portalUrl)
+                isAdminMode = false
+                if (activeTab == "ADMIN") activeTab = "HOME"
+            } else if (status.registrationOpen && showPrompt &&
+                !AdminOwnerBootstrapManager.wasRegistrationPromptShown(this)) {
+                AdminOwnerBootstrapManager.markRegistrationPromptShown(this)
+                try {
+                    startActivityForResult(
+                        Intent(this, AdminOwnerRegistrationActivity::class.java),
+                        requestAdminOwnerSetup
+                    )
+                } catch (error: Exception) {
+                    Toast.makeText(this, "Could not open app owner registration: " + (error.message ?: ""), Toast.LENGTH_LONG).show()
+                }
+            }
+            refreshUi()
+        }
+    }
+
+    private fun openStrictRecordsAdminPortal() {
+        val portal = AdminOwnerBootstrapManager.portalUrlLocally(this)
+            .ifBlank { "https://strictrecords-admin.vercel.app" }
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(portal)))
+        } catch (_: Exception) {
+            Toast.makeText(this, "Could not open the Admin Web Portal.", Toast.LENGTH_LONG).show()
+        }
+    }
+
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         val sidePadDp = getResponsiveSidePaddingDp()
@@ -665,6 +713,12 @@ class MainActivity : Activity() {
             }
         }
         screenResumed = true
+        if (AdminOwnerBootstrapManager.isOwnerRegisteredLocally(this) && !appOwnerRegistered) {
+            appOwnerRegistered = true
+            isAdminMode = false
+            if (activeTab == "ADMIN") activeTab = "HOME"
+            refreshUi()
+        }
         if (db.isWakeUpVerificationCompleted(db.nowDate())) {
             activeWakeUpPrerequisiteDialog?.dismiss()
             activeWakeUpPrerequisiteDialog = null
@@ -2673,6 +2727,10 @@ class MainActivity : Activity() {
     }
 
     private fun renderCurrentUi() {
+        if (appOwnerRegistered && activeTab == "ADMIN") {
+            isAdminMode = false
+            activeTab = "HOME"
+        }
         val date = db.nowDate()
         val st = db.getDayState(date, isDevMode)
         val score = st.optInt("score", 0)
@@ -8586,11 +8644,9 @@ private fun renderHomeTab(st: org.json.JSONObject, score: Int) {
             Triple("🛡 Permissions & Access Center", "${DisciplinePermissionManager.getGrantedCount(this)}/${DisciplinePermissionManager.getTotalCount()} Verified") {
                 DisciplinePermissionManager.showPermissionSetupSheet(this) { refreshUi() }
             },
-            Triple("🔑 Admin Console & Permissions", if (db.isDefaultAdminPin()) "Initial key (1234) active • PIN required" else "Protected admin controls • PIN required") {
-                promptAdminPinDialog()
-            },
-            Triple("⚙️ Change Admin Access Key", if (db.isDefaultAdminPin()) "Initial setup key (1234) • Change key" else "Custom security PIN configured") {
-                promptChangeAdminPinDialog()
+            Triple(if (appOwnerRegistered) "🌐 Admin Web Portal" else "🛡 Register App Owner", if (appOwnerRegistered) "Owner registered • Manage StrictRecords online" else "One-time verified owner registration") {
+                if (appOwnerRegistered) openStrictRecordsAdminPortal()
+                else startActivityForResult(Intent(this, AdminOwnerRegistrationActivity::class.java), requestAdminOwnerSetup)
             },
             Triple("📱 Device Center & PC Pairing", if (db.isDeviceRegistered()) "● Registered" else "○ Not Paired") {
                 showDeviceCenterDialog()
@@ -8750,49 +8806,88 @@ private fun renderHomeTab(st: org.json.JSONObject, score: Int) {
         }
         contentContainer.addView(diagCard)
 
-        // Administration & Control
-        contentContainer.addView(sectionHeading("ADMINISTRATION & CONTROL"))
-        val adminCard = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-            background = surfaceBg(CLR_SURFACE, 20, if (isAdminMode) CLR_GREEN else CLR_INDIGO, 1)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(20) }
-            applySpringTouch {
-                if (isAdminMode) {
-                    activeTab = "ADMIN"
-                    refreshUi()
-                } else {
-                    promptAdminPinDialog()
+        // One-time app-owner registration replaces the old local PIN admin console.
+        // When owner registration succeeds, this registration card disappears and
+        // only a link to the web portal remains.
+        if (!appOwnerRegistered) {
+            contentContainer.addView(sectionHeading("APP OWNER REGISTRATION"))
+            val ownerSetupCard = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(16), dp(16), dp(16), dp(16))
+                background = surfaceBg(CLR_SURFACE, 20, CLR_INDIGO, 1)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(20) }
+                applySpringTouch {
+                    try {
+                        startActivityForResult(
+                            Intent(this@MainActivity, AdminOwnerRegistrationActivity::class.java),
+                            requestAdminOwnerSetup
+                        )
+                    } catch (error: Exception) {
+                        Toast.makeText(this@MainActivity, "Could not open owner registration: " + (error.message ?: ""), Toast.LENGTH_LONG).show()
+                    }
                 }
             }
-        }
-        val adminCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        adminCol.addView(TextView(this).apply {
-            text = if (isAdminMode) "🛡 ADMIN MODE ACTIVE" else "🛡 ADMIN MODE CONSOLE"
-            textSize = 14f; setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.parseColor(if (isAdminMode) CLR_GREEN else CLR_TEXT_PRIMARY))
-        })
-        adminCol.addView(TextView(this).apply {
-            text = if (isAdminMode) "Tap to open full Admin Dashboard" else "Secure proof review, scoring engine & device control (administrator key required)"
-            textSize = 10.5f
-            setTextColor(Color.parseColor(CLR_TEXT_SECONDARY))
-        })
-        adminCard.addView(adminCol)
-        adminCard.addView(makeSecondaryButton(if (isAdminMode) "OPEN" else "LOGIN", if (isAdminMode) CLR_GREEN else CLR_INDIGO) {
-            if (isAdminMode) {
-                activeTab = "ADMIN"
-                refreshUi()
-            } else {
-                promptAdminPinDialog()
+            val ownerCopy = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             }
-        })
-        contentContainer.addView(adminCard)
+            ownerCopy.addView(TextView(this).apply {
+                text = "🛡 REGISTER APP OWNER"
+                textSize = 14f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(Color.parseColor(CLR_TEXT_PRIMARY))
+            })
+            ownerCopy.addView(TextView(this).apply {
+                text = "One-time verified Google/email setup. After confirmation, APK admin controls move to the web portal. " + appOwnerRegistrationStatusMessage
+                textSize = 10.5f
+                setTextColor(Color.parseColor(CLR_TEXT_SECONDARY))
+            })
+            ownerSetupCard.addView(ownerCopy)
+            ownerSetupCard.addView(makeSecondaryButton("REGISTER", CLR_INDIGO) {
+                try {
+                    startActivityForResult(
+                        Intent(this@MainActivity, AdminOwnerRegistrationActivity::class.java),
+                        requestAdminOwnerSetup
+                    )
+                } catch (error: Exception) {
+                    Toast.makeText(this@MainActivity, "Could not open owner registration: " + (error.message ?: ""), Toast.LENGTH_LONG).show()
+                }
+            })
+            contentContainer.addView(ownerSetupCard)
+        } else {
+            contentContainer.addView(sectionHeading("ADMIN WEB PORTAL"))
+            val portalCard = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(16), dp(16), dp(16), dp(16))
+                background = surfaceBg(CLR_SURFACE, 20, CLR_GREEN, 1)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(20) }
+                applySpringTouch { openStrictRecordsAdminPortal() }
+            }
+            val portalCopy = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            portalCopy.addView(TextView(this).apply {
+                text = "✓ APP OWNER REGISTERED"
+                textSize = 14f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(Color.parseColor(CLR_GREEN))
+            })
+            portalCopy.addView(TextView(this).apply {
+                text = "Admin registration is closed in this APK. Manage proofs, points, devices and policies in the web portal."
+                textSize = 10.5f
+                setTextColor(Color.parseColor(CLR_TEXT_SECONDARY))
+            })
+            portalCard.addView(portalCopy)
+            portalCard.addView(makeSecondaryButton("OPEN WEB", CLR_GREEN) { openStrictRecordsAdminPortal() })
+            contentContainer.addView(portalCard)
+        }
 
         // Non-disturbing bug reporting footer in Settings & Profile
         val settingsBugFooter = LinearLayout(this).apply {
@@ -9232,9 +9327,11 @@ private fun renderHomeTab(st: org.json.JSONObject, score: Int) {
             "PRIVILEGES" -> { activeTab = "REWARDS"; refreshUi() }
             "SETTINGS", "PROFILE" -> { activeTab = "PROFILE"; refreshUi() }
             "BUG", "REPORT", "REPORT_BUG" -> showReportBugDialog()
-            // Opening admin navigation still uses the existing access flow. The
-            // assistant's administrator authorization is enforced independently on the PC.
-            "ADMIN" -> promptAdminPinDialog()
+            // APK administration is intentionally moved to the authenticated web portal.
+            "ADMIN" -> {
+                if (appOwnerRegistered) openStrictRecordsAdminPortal()
+                else startActivityForResult(Intent(this, AdminOwnerRegistrationActivity::class.java), requestAdminOwnerSetup)
+            }
         }
     }
 
@@ -11346,6 +11443,16 @@ private fun renderHomeTab(st: org.json.JSONObject, score: Int) {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
 
+        if (requestCode == requestAdminOwnerSetup) {
+            appOwnerRegistered = AdminOwnerBootstrapManager.isOwnerRegisteredLocally(this)
+            if (appOwnerRegistered) {
+                isAdminMode = false
+                if (activeTab == "ADMIN") activeTab = "HOME"
+            }
+            checkAdminOwnerRegistration(showPrompt = false)
+            refreshUi()
+            return
+        }
 
         if (requestCode == REQ_PICK_WAKEUP_MUSIC) {
             val uri = if (resultCode == RESULT_OK) data?.data else null

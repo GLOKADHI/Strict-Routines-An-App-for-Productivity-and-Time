@@ -27,13 +27,12 @@ jobs:
           java-version: "17"
           cache: gradle
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
-          packages: |
-            platform-tools
-            platforms;android-34
-            build-tools;35.0.0
+          packages: ''
           accept-android-sdk-licenses: true
+      - name: Install Android platform and build tools
+        run: sdkmanager "platform-tools" "platforms;android-34" "build-tools;35.0.0"
       - name: Grant Gradle wrapper permission
         run: chmod +x ./gradlew
       - name: Compile debug APK

@@ -7,7 +7,9 @@ A Vite + React + TypeScript administration frontend in the `admin/` directory. D
 - Responsive forest-green admin workspace with desktop sidebar and mobile drawer.
 - Overview, proof management, AI assistant, points, marketplace, locations, social/music, devices, diet/health, prebooking, attendance, statistics, notifications, audit and settings views.
 - Firebase Google popup sign-in and email/password sign-in.
-- Server-side authorization gate: a Firebase-authenticated account is not an administrator until the StrictRecords API verifies its role.
+- Server-side Firebase ID-token verification and mandatory verified-email gate.
+- Parent-child access request workflow: a verified parent requests access by the child's email; the child signs in with that same verified email and explicitly accepts; either side can revoke the link.
+- Parent permissions are scoped to the specific accepted child link and approved data categories; they are not global administrator privileges.
 - API client sends Firebase ID tokens as bearer credentials.
 - Empty/error states are explicit; the UI never invents points, proof rows, device heartbeats or AI statuses.
 
@@ -19,7 +21,9 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Set the Firebase web-app values and API base URL in Vercel Environment Variables. Configure the deployed domain in Firebase Authentication → Authorized domains. Enable Google and Email/Password sign-in providers in Firebase Authentication.
+Set the Firebase Web App variables and server-only Firebase Admin variables in Vercel. Enable Google and Email/Password providers in Firebase Authentication and add the deployed domain to Authorized domains. Create/enable Cloud Firestore in the same Firebase project; the access workflow stores consent requests, active links and audit events in server-only collections.
+
+Required server-only variables: `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`. Optional email delivery: `RESEND_API_KEY`, `ACCESS_REQUEST_FROM_EMAIL`, `ADMIN_PORTAL_URL`. Without the optional email provider, the request is still stored and appears in the child's incoming requests after the child signs in; no email is sent.
 
 Firebase web configuration is browser-visible client configuration. It is not an authorization secret. Never place Firebase Admin service-account credentials, private API keys, PINs, device tokens or signing keys in this frontend.
 
@@ -38,7 +42,10 @@ Do not treat email sign-in or client-side role flags as administrator authorizat
 
 The frontend expects the following authenticated routes:
 
-- `GET /api/admin/session` — validates Firebase ID token and returns `{ uid, email, role, permissions }`.
+- `GET /api/admin/session` — verifies Firebase ID token and email, returns OWNER/ADMIN/READ_ONLY, PARENT (active link), or USER.
+- `GET /api/parent-access` — returns the signed-in user's incoming/outgoing requests and active parent-child links.
+- `POST /api/parent-access` actions: `request`, `accept`, `decline`, `cancel`, `revoke`. Requests expire after 30 days; child acceptance is required before the link becomes active.
+- Firestore collections: `strictrecordsParentAccessRequests`, `strictrecordsParentChildLinks`, `strictrecordsParentAccessAudit`. Only server-side Firebase Admin functions should read/write these collections.
 - `GET /api/admin/overview`
 - `GET /api/admin/proofs`
 - `GET /api/admin/assistant`

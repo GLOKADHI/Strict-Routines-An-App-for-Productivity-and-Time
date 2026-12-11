@@ -1,4 +1,4 @@
-import { FieldValue, Timestamp } from "firebase-admin/firestore";
+import { FieldValue, Timestamp, type QueryDocumentSnapshot } from "firebase-admin/firestore";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { getAdminServices, handleAuthError, requireVerifiedUser } from "./_lib/firebase";
 
@@ -47,7 +47,7 @@ function toIso(value: unknown): string | null {
   return null;
 }
 
-function serialize(doc: FirebaseFirestore.QueryDocumentSnapshot | FirebaseFirestore.DocumentSnapshot) {
+function serialize(doc: QueryDocumentSnapshot) {
   const value = doc.data() || {};
   return {
     id: doc.id,
@@ -205,7 +205,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           : requested;
         if (selected.length === 0) throw new Error("NO_SCOPES_SELECTED");
 
-        const deterministicLinkId = Buffer.from(String(data.parentUid) + ":" + user.uid).toString("base64url");
+        const deterministicLinkId = encodeURIComponent(String(data.parentUid) + "_" + user.uid);
         const linkRef = db.collection(LINKS).doc(deterministicLinkId);
         const existingLink = await tx.get(linkRef);
         if (existingLink.exists && existingLink.get("status") === "ACTIVE") throw new Error("ACTIVE_LINK_EXISTS");
@@ -234,7 +234,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
 
       await db.collection(AUDIT).add({
-        action: action === "accept" ? "PARENT_ACCESS_ACCEPTED" : "PARENT_ACCESS_" + requestResult.status,
+        action: requestResult.status === "ACCEPTED" ? "PARENT_ACCESS_ACCEPTED" : "PARENT_ACCESS_" + requestResult.status,
         requestId,
         actorUid: user.uid,
         actorEmail: email,
